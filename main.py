@@ -1,75 +1,61 @@
 #!/usr/bin/env python3
-"""One Line: The Funniest Excuse for Being Late to Work - make.fun program/v1 entry.
+"""One-line late-to-work excuse entry, handwritten dec19.
 
-Writes one text to /output/entry.txt (or $MAKEFUN_OUTPUT_DIR/entry.txt
-for local checks). Runs on Python 3.13, standard library only; no network.
-The text is validated against the competition gate BEFORE anything is
-written: a missing/blank text or a text over the character limit fails
-loudly (a clear message and a non-zero exit) instead of leaving a bad
-file behind a success exit code.
+Writes the excuse to entry.txt inside MAKEFUN_OUTPUT_DIR (default
+/output). Standard library only, no network access.
 """
 import os
 import sys
-from pathlib import Path
 
-TEXT = 'I left early, but my bus and I disagreed about which one of us was supposed to stop at my stop.'
-MAX_CHARS = 160
-MAX_WORDS = None
-OUT_NAME = "entry.txt"
-MARKERS = ()
+# The whole entry: a single sentence, well under the 160 char gate.
+EXCUSE = (
+    "I left early, but my bus and I disagreed about which one "
+    "of us was supposed to stop at my stop."
+)
+CHAR_LIMIT = 160  # competition gate for this one-liner
 
 
-def gate_error(text: str) -> str | None:
-    """Return an error message if text fails the competition gate, else None."""
-    if not text.strip():
-        return "gate: text is empty or only whitespace"
-    if len(text) > MAX_CHARS:
-        return f"gate: text is {len(text)} characters, over the {MAX_CHARS} limit"
-    if MAX_WORDS is not None and len(text.split()) > MAX_WORDS:
-        return f"gate: text is {len(text.split())} words, over the {MAX_WORDS} limit"
-    for marker in MARKERS:
-        if marker not in text:
-            return f"gate: text is missing required element {marker!r}"
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError as exc:
-        return f"gate: text is not valid UTF-8: {exc}"
+def check(text):
+    """Return a problem description, or None when the text is fine."""
+    if not text or not text.strip():
+        return "excuse is blank"
+    if len(text) > CHAR_LIMIT:
+        return "excuse is %d chars, limit is %d" % (len(text), CHAR_LIMIT)
+    if "\n" in text:
+        return "excuse must stay on one line"
     return None
 
 
-def write_entry(text: str, out_dir: str) -> int:
-    """Write text plus a trailing newline to out_dir/entry.txt, then verify it."""
-    path = Path(out_dir) / OUT_NAME
-    tmp_path = path.with_suffix(".txt.tmp")
+def destination():
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    return os.path.join(folder, "entry.txt")
+
+
+def save(text, path):
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text + "\n")
+    with open(path, encoding="utf-8") as handle:
+        if handle.read() != text + "\n":
+            raise IOError("written file does not match the excuse")
+
+
+def run():
+    problem = check(EXCUSE)
+    if problem:
+        print("gate failed: " + problem, file=sys.stderr)
+        return 1
+    path = destination()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path.write_bytes((text + "\n").encode("utf-8"))
-        tmp_path.chmod(0o644)
-        tmp_path.replace(path)
+        save(EXCUSE, path)
     except OSError as exc:
-        print(f"error: could not write {path}: {exc}", file=sys.stderr)
-        try:
-            tmp_path.unlink()
-        except OSError:
-            pass
+        print("could not write %s: %s" % (path, exc), file=sys.stderr)
         return 1
-    with open(path, encoding="utf-8", newline="\n") as f:
-        written = f.read()
-    if written != text + "\n":
-        print(f"error: wrote {path} but contents do not match", file=sys.stderr)
-        return 1
-    print(f"wrote {path} ({len(text)} characters)")
+    print("wrote %s (%d characters)" % (path, len(EXCUSE)))
     return 0
 
 
-def main() -> int:
-    error = gate_error(TEXT)
-    if error is not None:
-        print(error, file=sys.stderr)
-        return 1
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    return write_entry(TEXT, out_dir)
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())
